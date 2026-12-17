@@ -91,3 +91,8 @@ def send_private_message(tid):
  return redirect(url_for('routes.private_thread',tid=tid))
 @bp.app_errorhandler(404)
 def not_found(_e):return render_template('404.html'),404
+
+
+@bp.route('/privacy')
+def privacy():
+    return render_template("privacy.html")
