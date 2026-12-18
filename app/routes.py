@@ -1,7 +1,14 @@
 
 from flask import (
-    Blueprint, render_template, redirect, url_for,
-    session, current_app, flash, request, abort
+    Blueprint,
+    render_template,
+    redirect,
+    url_for,
+    session,
+    current_app,
+    flash,
+    request,
+    abort
 )
 
 from . import models, oauth, limiter
@@ -10,26 +17,40 @@ from .services import sanitize_message
 bp = Blueprint('routes', __name__)
 
 
+# =====================================================
+# AUTHENTICATION GUARD
+# =====================================================
+
 def gate():
     if not session.get('user_id') or not session.get('identity_code'):
         return redirect(url_for('routes.home'))
+
     return None
 
 
+# =====================================================
+# HOME
+# =====================================================
+
 @bp.route('/')
 def home():
-    return (
-        redirect(url_for('routes.community'))
-        if session.get('user_id')
-        else render_template('home.html')
-    )
+    if session.get('user_id'):
+        return redirect(url_for('routes.community'))
+
+    return render_template('home.html')
 
 
-# ---------------- GOOGLE AUTHENTICATION ----------------
+# =====================================================
+# GOOGLE AUTHENTICATION
+# =====================================================
 
 @bp.route('/login')
 def login():
     try:
+        current_app.logger.warning(
+            "OAUTH DEBUG: LOGIN ROUTE REACHED"
+        )
+
         if not current_app.config.get('SECRET_KEY'):
             raise RuntimeError("Flask SECRET_KEY is missing.")
 
@@ -38,51 +59,63 @@ def login():
             _external=True
         )
 
-        current_app.logger.info(
-            "Starting Google OAuth login."
+        current_app.logger.warning(
+            "OAUTH DEBUG: CALLBACK URL GENERATED"
         )
 
         return oauth.google.authorize_redirect(redirect_uri)
 
     except Exception:
         current_app.logger.exception(
-            "Could not start Google OAuth login."
+            "OAUTH DEBUG: LOGIN ROUTE FAILED"
         )
 
-        flash('Google sign-in could not be started.', 'danger')
+        flash(
+            'Google sign-in could not be started.',
+            'danger'
+        )
+
         return redirect(url_for('routes.home'))
 
 
 @bp.route('/auth/callback')
 def auth_callback():
 
-    current_app.logger.info(
-        "Google OAuth callback endpoint reached."
+    current_app.logger.warning(
+        "OAUTH DEBUG: CALLBACK ROUTE REACHED"
     )
 
     try:
         token = oauth.google.authorize_access_token()
 
+        current_app.logger.warning(
+            "OAUTH DEBUG: ACCESS TOKEN RECEIVED"
+        )
+
         info = token.get('userinfo') or oauth.google.userinfo()
 
-        sub = info.get('sub') if info else None
+        if not info:
+            raise ValueError("Google user information is missing.")
+
+        sub = info.get('sub')
 
         if not sub:
-            current_app.logger.error(
-                "Google userinfo did not contain a subject ID."
+            raise ValueError(
+                "Google user information has no subject ID."
             )
 
-            flash(
-                'Google did not return a verified account ID.',
-                'danger'
-            )
-
-            return redirect(url_for('routes.home'))
+        current_app.logger.warning(
+            "OAUTH DEBUG: GOOGLE USER VERIFIED"
+        )
 
         member = models.get_or_create_google_user(
             sub,
             info.get('name'),
             info.get('picture')
+        )
+
+        current_app.logger.warning(
+            "OAUTH DEBUG: DATABASE USER RETRIEVED"
         )
 
         session.clear()
@@ -93,23 +126,29 @@ def auth_callback():
             room=models.COMMUNITY_CODE
         )
 
-        current_app.logger.info(
-            "Google OAuth authentication successful."
+        current_app.logger.warning(
+            "OAUTH DEBUG: LOGIN COMPLETED"
         )
 
         return redirect(url_for('routes.community'))
 
-    except Exception:
+    except Exception as e:
         current_app.logger.exception(
-            "Google authentication callback failed."
+            "OAUTH DEBUG: CALLBACK FAILED - %s",
+            type(e).__name__
         )
 
-        flash('Google sign-in failed. Please try again.', 'danger')
+        flash(
+            'Google sign-in failed. Please try again.',
+            'danger'
+        )
 
         return redirect(url_for('routes.home'))
 
 
-# ---------------- LOGOUT ----------------
+# =====================================================
+# LOGOUT
+# =====================================================
 
 @bp.route('/logout', methods=['POST'])
 def logout():
@@ -117,11 +156,14 @@ def logout():
     return redirect(url_for('routes.home'))
 
 
-# ---------------- COMMUNITY ----------------
+# =====================================================
+# COMMUNITY
+# =====================================================
 
 @bp.route('/community')
 def community():
     g = gate()
+
     if g:
         return g
 
@@ -132,69 +174,86 @@ def community():
     )
 
 
-# ---------------- POSTS ----------------
+# =====================================================
+# CREATE POST
+# =====================================================
 
 @bp.route('/posts', methods=['POST'])
 @limiter.limit("10 per minute")
 def create_post():
     g = gate()
+
     if g:
         return g
 
-    c = sanitize_message(
+    content = sanitize_message(
         request.form.get('content', ''),
         2000
     )
 
-    if c:
-        models.create_post(session['user_id'], c)
+    if content:
+        models.create_post(
+            session['user_id'],
+            content
+        )
     else:
-        flash('Write something before publishing.', 'warning')
+        flash(
+            'Write something before publishing.',
+            'warning'
+        )
 
     return redirect(url_for('routes.community'))
 
 
+# =====================================================
+# POST DETAILS
+# =====================================================
+
 @bp.route('/posts/<int:pid>')
 def post_detail(pid):
     g = gate()
+
     if g:
         return g
 
-    p = models.get_post(pid)
+    post = models.get_post(pid)
 
-    if not p:
+    if not post:
         abort(404)
 
     return render_template(
         'post_detail.html',
-        post=p,
+        post=post,
         comments=models.get_comments(pid),
         current_user_id=session['user_id']
     )
 
 
-# ---------------- COMMENTS ----------------
+# =====================================================
+# COMMENTS
+# =====================================================
 
 @bp.route('/posts/<int:pid>/comment', methods=['POST'])
 @limiter.limit("15 per minute")
 def comment(pid):
     g = gate()
+
     if g:
         return g
 
     if not models.get_post(pid):
         abort(404)
 
-    c = sanitize_message(
+    content = sanitize_message(
         request.form.get('content', ''),
         1000
     )
 
-    if c:
+    if content:
         models.add_comment(
             pid,
             session['user_id'],
-            c
+            content
         )
 
     return redirect(
@@ -202,35 +261,40 @@ def comment(pid):
     )
 
 
-# ---------------- USER PROFILE ----------------
+# =====================================================
+# USER PROFILE
+# =====================================================
 
 @bp.route('/u/<code>')
 def profile(code):
     g = gate()
+
     if g:
         return g
 
-    u = models.get_user_by_code(code)
+    user = models.get_user_by_code(code)
 
-    if not u:
+    if not user:
         abort(404)
 
     posts = [
-        p for p in models.get_feed(100)
-        if p['author_id'] == u['id']
+        post
+        for post in models.get_feed(100)
+        if post['author_id'] == user['id']
     ]
 
     return render_template(
         'profile.html',
-        user=u,
+        user=user,
         posts=posts,
-        is_own=u['id'] == session['user_id']
+        is_own=user['id'] == session['user_id']
     )
 
 
 @bp.route('/profile/edit', methods=['POST'])
 def edit_profile():
     g = gate()
+
     if g:
         return g
 
@@ -263,11 +327,14 @@ def edit_profile():
     )
 
 
-# ---------------- PRIVATE REPLIES ----------------
+# =====================================================
+# PRIVATE REPLIES
+# =====================================================
 
 @bp.route('/posts/<int:pid>/private-reply', methods=['POST'])
 def private_reply(pid):
     g = gate()
+
     if g:
         return g
 
@@ -291,9 +358,14 @@ def private_reply(pid):
     )
 
 
+# =====================================================
+# INBOX
+# =====================================================
+
 @bp.route('/inbox')
 def inbox():
     g = gate()
+
     if g:
         return g
 
@@ -303,39 +375,49 @@ def inbox():
     )
 
 
+# =====================================================
+# PRIVATE CONVERSATION
+# =====================================================
+
 @bp.route('/inbox/<int:tid>')
 def private_thread(tid):
     g = gate()
+
     if g:
         return g
 
-    t = models.get_private_thread(
+    thread = models.get_private_thread(
         tid,
         session['user_id']
     )
 
-    if not t:
+    if not thread:
         abort(404)
 
-    other = (
-        t['code_b']
-        if t['code_a'] == session['identity_code']
-        else t['code_a']
+    other_code = (
+        thread['code_b']
+        if thread['code_a'] == session['identity_code']
+        else thread['code_a']
     )
 
     return render_template(
         'private_thread.html',
-        thread=t,
+        thread=thread,
         messages=models.get_private_messages(tid),
-        other_code=other,
+        other_code=other_code,
         current_user_id=session['user_id']
     )
 
+
+# =====================================================
+# SEND PRIVATE MESSAGE
+# =====================================================
 
 @bp.route('/inbox/<int:tid>/send', methods=['POST'])
 @limiter.limit("20 per minute")
 def send_private_message(tid):
     g = gate()
+
     if g:
         return g
 
@@ -345,16 +427,16 @@ def send_private_message(tid):
     ):
         abort(404)
 
-    c = sanitize_message(
+    content = sanitize_message(
         request.form.get('content', ''),
         1000
     )
 
-    if c:
+    if content:
         models.add_private_message(
             tid,
             session['user_id'],
-            c
+            content
         )
 
     return redirect(
@@ -362,15 +444,19 @@ def send_private_message(tid):
     )
 
 
-# ---------------- PRIVACY POLICY ----------------
+# =====================================================
+# PRIVACY POLICY
+# =====================================================
 
 @bp.route('/privacy')
 def privacy():
     return render_template('privacy.html')
 
 
-# ---------------- ERROR HANDLING ----------------
+# =====================================================
+# ERROR HANDLING
+# =====================================================
 
 @bp.app_errorhandler(404)
-def not_found(_e):
+def not_found(error):
     return render_template('404.html'), 404
