@@ -1,1 +1,133 @@
-{% extends "base.html" %}{% block title %}Community Feed · Chats{% endblock %}{% block content %}<div class="feed-shell"><div class="feed-heading"><div><span class="live-dot"></span><span class="small text-uppercase fw-semibold text-secondary">Community</span><h1 class="fw-bold mt-2">Community feed</h1><p class="text-secondary">Share an update and join the conversation.</p></div><a class="btn btn-outline-dark" href="{{url_for('routes.profile',code=identity_code)}}">Your profile · {{identity_code}}</a></div><form class="card compose-card mb-4" method="post" action="{{url_for('routes.create_post')}}"><div class="card-body"><label class="form-label fw-semibold">Create a post</label><textarea class="form-control" name="content" rows="3" maxlength="2000" placeholder="What would you like to share?" required></textarea><div class="text-end mt-3"><button class="btn btn-primary">Publish post</button></div></div></form>{% for p in posts %}<article class="card post-card mb-3"><div class="card-body"><div class="d-flex align-items-center gap-2 mb-3"><div class="avatar">{{p.identity_code[:1]}}</div><div><a class="profile-link fw-semibold" href="{{url_for('routes.profile',code=p.identity_code)}}">{{p.identity_code}}</a><div class="small text-secondary">{{p.created_at}}</div></div></div><p class="post-content">{{p.content}}</p><div class="post-actions"><a href="{{url_for('routes.post_detail',pid=p.id)}}">Comment · {{p.comment_count}}</a>{% if p.author_id != session.get('user_id') %}<form method="post" action="{{url_for('routes.private_reply',pid=p.id)}}"><button class="link-button">Private reply</button></form>{% endif %}<a href="{{url_for('routes.post_detail',pid=p.id)}}">View post</a></div></div></article>{% else %}<div class="empty-state">No posts yet. Be the first to publish something.</div>{% endfor %}</div>{% endblock %}
+
+{% extends "base.html" %}
+
+{% block title %}Community Feed · Chats{% endblock %}
+
+{% block content %}
+
+<div class="feed-shell">
+
+    <div class="feed-heading">
+        <div>
+            <span class="live-dot"></span>
+            <span class="small text-uppercase fw-semibold text-secondary">
+                Community
+            </span>
+
+            <h1 class="fw-bold mt-2">Community feed</h1>
+
+            <p class="text-secondary">
+                Share an update and join the conversation.
+            </p>
+        </div>
+
+        <a class="btn btn-outline-dark"
+           href="{{ url_for('routes.profile', code=identity_code) }}">
+            Your profile · {{ identity_code }}
+        </a>
+    </div>
+
+    <form class="card compose-card mb-4"
+          method="post"
+          action="{{ url_for('routes.create_post') }}">
+
+        <div class="card-body">
+
+            <label class="form-label fw-semibold">
+                Create a post
+            </label>
+
+            <textarea
+                class="form-control"
+                name="content"
+                rows="3"
+                maxlength="2000"
+                placeholder="What would you like to share?"
+                required></textarea>
+
+            <div class="text-end mt-3">
+                <button class="btn btn-primary">
+                    Publish post
+                </button>
+            </div>
+
+        </div>
+    </form>
+
+    <div id="community-feed"
+         data-current-user-id="{{ session.get('user_id') }}">
+
+        {% for p in posts %}
+
+        <article class="card post-card mb-3"
+                 data-post-id="{{ p.id }}">
+
+            <div class="card-body">
+
+                <div class="d-flex align-items-center gap-2 mb-3">
+
+                    <div class="avatar">
+                        {{ p.identity_code[:1] }}
+                    </div>
+
+                    <div>
+
+                        <a class="profile-link fw-semibold"
+                           href="{{ url_for('routes.profile', code=p.identity_code) }}">
+                            {{ p.identity_code }}
+                        </a>
+
+                        <div class="small text-secondary">
+                            {{ p.created_at }}
+                        </div>
+
+                    </div>
+                </div>
+
+                <p class="post-content">{{ p.content }}</p>
+
+                <div class="post-actions">
+
+                    <a href="{{ url_for('routes.post_detail', pid=p.id) }}">
+                        Comment · {{ p.comment_count }}
+                    </a>
+
+                    {% if p.author_id != session.get('user_id') %}
+
+                    <form method="post"
+                          action="{{ url_for('routes.private_reply', pid=p.id) }}">
+
+                        <button class="link-button">
+                            Private reply
+                        </button>
+
+                    </form>
+
+                    {% endif %}
+
+                    <a href="{{ url_for('routes.post_detail', pid=p.id) }}">
+                        View post
+                    </a>
+
+                </div>
+
+            </div>
+        </article>
+
+        {% else %}
+
+        <div class="empty-state" id="empty-feed">
+            No posts yet. Be the first to publish something.
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/community.js') }}"></script>
+{% endblock %}

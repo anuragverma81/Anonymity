@@ -11,7 +11,7 @@ from flask import (
     abort
 )
 
-from . import models, oauth, limiter
+from . import models, oauth, limiter, socketio
 from .services import sanitize_message
 
 bp = Blueprint('routes', __name__)
@@ -24,7 +24,6 @@ bp = Blueprint('routes', __name__)
 def gate():
     if not session.get('user_id') or not session.get('identity_code'):
         return redirect(url_for('routes.home'))
-
     return None
 
 
@@ -47,10 +46,6 @@ def home():
 @bp.route('/login')
 def login():
     try:
-        current_app.logger.warning(
-            "OAUTH DEBUG: LOGIN ROUTE REACHED"
-        )
-
         if not current_app.config.get('SECRET_KEY'):
             raise RuntimeError("Flask SECRET_KEY is missing.")
 
@@ -59,16 +54,10 @@ def login():
             _external=True
         )
 
-        current_app.logger.warning(
-            "OAUTH DEBUG: CALLBACK URL GENERATED"
-        )
-
         return oauth.google.authorize_redirect(redirect_uri)
 
     except Exception:
-        current_app.logger.exception(
-            "OAUTH DEBUG: LOGIN ROUTE FAILED"
-        )
+        current_app.logger.exception("Google login failed")
 
         flash(
             'Google sign-in could not be started.',
@@ -80,17 +69,8 @@ def login():
 
 @bp.route('/auth/callback')
 def auth_callback():
-
-    current_app.logger.warning(
-        "OAUTH DEBUG: CALLBACK ROUTE REACHED"
-    )
-
     try:
         token = oauth.google.authorize_access_token()
-
-        current_app.logger.warning(
-            "OAUTH DEBUG: ACCESS TOKEN RECEIVED"
-        )
 
         info = token.get('userinfo') or oauth.google.userinfo()
 
@@ -100,22 +80,12 @@ def auth_callback():
         sub = info.get('sub')
 
         if not sub:
-            raise ValueError(
-                "Google user information has no subject ID."
-            )
-
-        current_app.logger.warning(
-            "OAUTH DEBUG: GOOGLE USER VERIFIED"
-        )
+            raise ValueError("Google subject ID is missing.")
 
         member = models.get_or_create_google_user(
             sub,
             info.get('name'),
             info.get('picture')
-        )
-
-        current_app.logger.warning(
-            "OAUTH DEBUG: DATABASE USER RETRIEVED"
         )
 
         session.clear()
@@ -126,17 +96,10 @@ def auth_callback():
             room=models.COMMUNITY_CODE
         )
 
-        current_app.logger.warning(
-            "OAUTH DEBUG: LOGIN COMPLETED"
-        )
-
         return redirect(url_for('routes.community'))
 
-    except Exception as e:
-        current_app.logger.exception(
-            "OAUTH DEBUG: CALLBACK FAILED - %s",
-            type(e).__name__
-        )
+    except Exception:
+        current_app.logger.exception("Google authentication failed")
 
         flash(
             'Google sign-in failed. Please try again.',
@@ -157,7 +120,7 @@ def logout():
 
 
 # =====================================================
-# COMMUNITY
+# COMMUNITY FEED
 # =====================================================
 
 @bp.route('/community')
@@ -191,15 +154,29 @@ def create_post():
         2000
     )
 
-    if content:
-        models.create_post(
-            session['user_id'],
-            content
-        )
-    else:
-        flash(
-            'Write something before publishing.',
-            'warning'
+    if not content:
+        flash('Write something before publishing.', 'warning')
+        return redirect(url_for('routes.community'))
+
+    post_id = models.create_post(
+        session['user_id'],
+        content
+    )
+
+    post = models.get_post(post_id)
+
+    if post:
+        socketio.emit(
+            'new_post',
+            {
+                'id': post['id'],
+                'content': post['content'],
+                'created_at': str(post['created_at']),
+                'author_id': post['user_id'],
+                'identity_code': post['identity_code'],
+                'comment_count': 0
+            },
+            to=models.COMMUNITY_CODE
         )
 
     return redirect(url_for('routes.community'))
@@ -230,7 +207,7 @@ def post_detail(pid):
 
 
 # =====================================================
-# COMMENTS
+# PUBLIC COMMENTS
 # =====================================================
 
 @bp.route('/posts/<int:pid>/comment', methods=['POST'])
@@ -241,7 +218,9 @@ def comment(pid):
     if g:
         return g
 
-    if not models.get_post(pid):
+    post = models.get_post(pid)
+
+    if not post:
         abort(404)
 
     content = sanitize_message(
@@ -250,11 +229,37 @@ def comment(pid):
     )
 
     if content:
-        models.add_comment(
+        comment_id = models.add_comment(
             pid,
             session['user_id'],
             content
         )
+
+        # Fetch the exact newly created comment.
+        if comment_id:
+            db_comments = models.get_comments(pid)
+
+            saved_comment = next(
+                (
+                    c for c in db_comments
+                    if c['id'] == comment_id
+                ),
+                None
+            )
+
+            if saved_comment:
+                socketio.emit(
+                    'new_comment',
+                    {
+                        'id': saved_comment['id'],
+                        'post_id': pid,
+                        'author_id': saved_comment['author_id'],
+                        'identity_code': saved_comment['identity_code'],
+                        'content': saved_comment['content'],
+                        'created_at': str(saved_comment['created_at'])
+                    },
+                    to=f'post_{pid}'
+                )
 
     return redirect(
         url_for('routes.post_detail', pid=pid)
@@ -290,6 +295,10 @@ def profile(code):
         is_own=user['id'] == session['user_id']
     )
 
+
+# =====================================================
+# EDIT PROFILE
+# =====================================================
 
 @bp.route('/profile/edit', methods=['POST'])
 def edit_profile():
@@ -421,10 +430,12 @@ def send_private_message(tid):
     if g:
         return g
 
-    if not models.get_private_thread(
+    thread = models.get_private_thread(
         tid,
         session['user_id']
-    ):
+    )
+
+    if not thread:
         abort(404)
 
     content = sanitize_message(

@@ -1,1 +1,136 @@
-{% extends "base.html" %}{% block title %}Post · Chats{% endblock %}{% block content %}<div class="narrow"><a class="text-secondary" href="{{url_for('routes.community')}}">← Back to feed</a><article class="card post-card my-3"><div class="card-body"><div class="d-flex align-items-center gap-2 mb-3"><div class="avatar">{{post.identity_code[:1]}}</div><div><a class="profile-link fw-semibold" href="{{url_for('routes.profile',code=post.identity_code)}}">{{post.identity_code}}</a><div class="small text-secondary">{{post.created_at}}</div></div></div><p class="post-content">{{post.content}}</p>{% if post.user_id != current_user_id %}<form method="post" action="{{url_for('routes.private_reply',pid=post.id)}}"><button class="btn btn-outline-primary btn-sm">Reply privately to this post</button></form>{% endif %}</div></article><h5 class="fw-bold mt-4">Comments ({{comments|length}})</h5>{% for c in comments %}<div class="comment-row"><div class="avatar avatar-sm">{{c.identity_code[:1]}}</div><div class="comment-bubble"><a class="profile-link fw-semibold" href="{{url_for('routes.profile',code=c.identity_code)}}">{{c.identity_code}}</a> <a class="code-link small" href="{{url_for('routes.profile',code=c.identity_code)}}">{{c.identity_code}}</a><p class="mb-0 mt-1">{{c.content}}</p></div></div>{% else %}<p class="text-secondary">No comments yet.</p>{% endfor %}<form class="card mt-3" method="post" action="{{url_for('routes.comment',pid=post.id)}}"><div class="card-body"><label class="form-label fw-semibold">Add a public comment</label><textarea class="form-control" name="content" rows="2" maxlength="1000" required></textarea><div class="text-end mt-2"><button class="btn btn-primary btn-sm">Comment</button></div></div></form></div>{% endblock %}
+
+{% extends "base.html" %}
+
+{% block title %}Post · Chats{% endblock %}
+
+{% block content %}
+
+<div class="narrow">
+
+    <a class="text-secondary"
+       href="{{ url_for('routes.community') }}">
+        ← Back to feed
+    </a>
+
+    <article class="card post-card my-3">
+
+        <div class="card-body">
+
+            <div class="d-flex align-items-center gap-2 mb-3">
+
+                <div class="avatar">
+                    {{ post.identity_code[:1] }}
+                </div>
+
+                <div>
+
+                    <a class="profile-link fw-semibold"
+                       href="{{ url_for('routes.profile', code=post.identity_code) }}">
+                        {{ post.identity_code }}
+                    </a>
+
+                    <div class="small text-secondary">
+                        {{ post.created_at }}
+                    </div>
+
+                </div>
+
+            </div>
+
+            <p class="post-content">{{ post.content }}</p>
+
+            {% if post.user_id != current_user_id %}
+
+            <form method="post"
+                  action="{{ url_for('routes.private_reply', pid=post.id) }}">
+
+                <button class="btn btn-outline-primary btn-sm">
+                    Reply privately to this post
+                </button>
+
+            </form>
+
+            {% endif %}
+
+        </div>
+    </article>
+
+    <h5 class="fw-bold mt-4">
+        Comments (<span id="comment-count">{{ comments|length }}</span>)
+    </h5>
+
+    <div id="comments-list"
+         data-post-id="{{ post.id }}">
+
+        {% for c in comments %}
+
+        <div class="comment-row"
+             data-comment-id="{{ c.id }}">
+
+            <div class="avatar avatar-sm">
+                {{ c.identity_code[:1] }}
+            </div>
+
+            <div class="comment-bubble">
+
+                <a class="profile-link fw-semibold"
+                   href="{{ url_for('routes.profile', code=c.identity_code) }}">
+                    {{ c.identity_code }}
+                </a>
+
+                <a class="code-link small"
+                   href="{{ url_for('routes.profile', code=c.identity_code) }}">
+                    {{ c.identity_code }}
+                </a>
+
+                <p class="mb-0 mt-1">{{ c.content }}</p>
+
+            </div>
+
+        </div>
+
+        {% else %}
+
+        <p class="text-secondary" id="empty-comments">
+            No comments yet.
+        </p>
+
+        {% endfor %}
+
+    </div>
+
+    <form class="card mt-3"
+          method="post"
+          action="{{ url_for('routes.comment', pid=post.id) }}">
+
+        <div class="card-body">
+
+            <label class="form-label fw-semibold">
+                Add a public comment
+            </label>
+
+            <textarea
+                class="form-control"
+                name="content"
+                rows="2"
+                maxlength="1000"
+                required></textarea>
+
+            <div class="text-end mt-2">
+
+                <button class="btn btn-primary btn-sm">
+                    Comment
+                </button>
+
+            </div>
+
+        </div>
+    </form>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/community.js') }}"></script>
+{% endblock %}
