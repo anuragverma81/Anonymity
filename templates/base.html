@@ -1,11 +1,12 @@
 
 <!doctype html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>{% block title %}Chats Community{% endblock %}</title>
+    <title>{% block title %}Anonymity{% endblock %}</title>
 
     <link
         rel="stylesheet"
@@ -20,6 +21,7 @@
 
 <body>
 
+    <!-- Navigation Bar -->
     <nav class="navbar navbar-dark bg-dark">
         <div class="container">
 
@@ -29,49 +31,68 @@
             </a>
 
             {% if session.get('identity_code') %}
-            <div class="d-flex align-items-center gap-2 flex-wrap">
 
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+
+                <!-- Home -->
+                <a class="nav-link text-white"
+                   href="{{ url_for('routes.community') }}">
+                    Home
+                </a>
+
+                <!-- Private Replies -->
                 <a class="nav-link text-white"
                    href="{{ url_for('routes.inbox') }}">
                     Private replies
                 </a>
 
+                <!-- My Profile -->
                 <a class="nav-link text-white"
                    href="{{ url_for('routes.profile', code=session.get('identity_code')) }}">
                     My profile
                 </a>
 
-                <form method="post" action="{{ url_for('routes.logout') }}">
+                <!-- Sign Out -->
+                <form method="post"
+                      action="{{ url_for('routes.logout') }}">
                     <button class="btn btn-sm btn-outline-light">
                         Sign out
                     </button>
                 </form>
 
             </div>
+
             {% endif %}
 
         </div>
     </nav>
 
+    <!-- Main Content -->
     <main class="container py-4">
 
-        {% with msgs = get_flashed_messages(with_categories=true) %}
-            {% for cat, msg in msgs %}
-                <div class="alert alert-{{ cat }}">
-                    {{ msg }}
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% for category, message in messages %}
+
+                <div class="alert alert-{{ category }}">
+                    {{ message }}
                 </div>
+
             {% endfor %}
+
         {% endwith %}
 
-        {% block content %}{% endblock %}
+        {% block content %}
+        {% endblock %}
 
     </main>
 
-    <!-- Socket.IO client library -->
+    <!-- Socket.IO Client -->
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
     <!-- Page-specific JavaScript -->
-    {% block scripts %}{% endblock %}
+    {% block scripts %}
+    {% endblock %}
 
 </body>
 </html>
