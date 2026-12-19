@@ -1,34 +1,77 @@
 
-document.addEventListener("DOMContentLoaded", function () {
-    // Check that Socket.IO is loaded.
-    if (typeof io === "undefined") {
-        console.error("Socket.IO is not loaded. Check base.html.");
+document.addEventListener("DOMContentLoaded", () => {
+    "use strict";
+
+    // ==================================================
+    // INITIALIZATION
+    // ==================================================
+
+    if (typeof window.io !== "function") {
+        console.error("Socket.IO client library is missing.");
         return;
     }
-
-    const socket = io();
 
     const feed = document.querySelector("#community-feed");
     const commentsList = document.querySelector("#comments-list");
 
-    const postId = commentsList
-        ? commentsList.dataset.postId
-        : null;
+    const postId = commentsList?.dataset.postId || null;
 
-    // --------------------------------------------------
-    // HELPER FUNCTIONS
-    // --------------------------------------------------
+    const socket = window.io({
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 5000,
+        timeout: 20000
+    });
 
-    function createElement(tag, className, text) {
+    console.log("Community JavaScript initialized.");
+
+    // ==================================================
+    // NOTIFICATION CONTAINER
+    // ==================================================
+
+    let notificationContainer = document.querySelector(
+        "#notification-container"
+    );
+
+    if (!notificationContainer) {
+        notificationContainer = document.createElement("div");
+        notificationContainer.id = "notification-container";
+
+        notificationContainer.style.position = "fixed";
+        notificationContainer.style.top = "80px";
+        notificationContainer.style.right = "20px";
+        notificationContainer.style.zIndex = "9999";
+        notificationContainer.style.width = "min(350px, calc(100vw - 40px))";
+
+        document.body.appendChild(notificationContainer);
+    }
+
+    function showNotification(message) {
+        const toast = document.createElement("div");
+
+        toast.className = "alert alert-info shadow mb-2";
+        toast.textContent = message;
+
+        notificationContainer.appendChild(toast);
+
+        setTimeout(() => {
+            toast.remove();
+        }, 5000);
+    }
+
+    // ==================================================
+    // HELPERS
+    // ==================================================
+
+    function createElement(tag, className = "", text = "") {
         const element = document.createElement(tag);
 
         if (className) {
             element.className = className;
         }
 
-        if (text !== undefined) {
-            element.textContent = text;
-        }
+        element.textContent = text;
 
         return element;
     }
@@ -45,26 +88,29 @@ document.addEventListener("DOMContentLoaded", function () {
         return date.toLocaleString();
     }
 
-    function postAlreadyExists(id) {
-        return document.querySelector(
-            `[data-post-id="${CSS.escape(String(id))}"]`
-        );
+    function findByDataId(container, attribute, id) {
+        if (!container) return null;
+
+        return Array.from(
+            container.querySelectorAll(`[${attribute}]`)
+        ).find(element => {
+            return element.getAttribute(attribute) === String(id);
+        });
     }
 
-    function commentAlreadyExists(id) {
-        return document.querySelector(
-            `[data-comment-id="${CSS.escape(String(id))}"]`
-        );
-    }
-
-    // --------------------------------------------------
-    // LIVE POST RENDERING
-    // --------------------------------------------------
+    // ==================================================
+    // POST RENDERING
+    // ==================================================
 
     function renderPost(post) {
         if (!feed || !post || post.id == null) return;
 
-        if (postAlreadyExists(post.id)) return;
+        if (findByDataId(feed, "data-post-id", post.id)) {
+            return;
+        }
+
+        const authorId = post.user_id ?? post.author_id;
+        const identityCode = post.identity_code || "Community member";
 
         const emptyState = feed.querySelector(".empty-state");
 
@@ -77,6 +123,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const body = createElement("div", "card-body");
 
+        // Author information
         const header = createElement(
             "div",
             "d-flex align-items-center gap-2 mb-3"
@@ -85,7 +132,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const avatar = createElement(
             "div",
             "avatar",
-            (post.identity_code || "?").charAt(0)
+            identityCode.charAt(0)
         );
 
         const authorInfo = createElement("div");
@@ -93,10 +140,10 @@ document.addEventListener("DOMContentLoaded", function () {
         const profileLink = createElement(
             "a",
             "profile-link fw-semibold",
-            post.identity_code || "Community member"
+            identityCode
         );
 
-        profileLink.href = `/u/${encodeURIComponent(post.identity_code || "")}`;
+        profileLink.href = `/u/${encodeURIComponent(identityCode)}`;
 
         const date = createElement(
             "div",
@@ -107,14 +154,20 @@ document.addEventListener("DOMContentLoaded", function () {
         authorInfo.append(profileLink, date);
         header.append(avatar, authorInfo);
 
-        const content = createElement("p", "post-content", post.content || "");
+        // Post content
+        const content = createElement(
+            "p",
+            "post-content",
+            post.content || ""
+        );
 
+        // Post actions
         const actions = createElement("div", "post-actions");
 
         const commentLink = createElement(
             "a",
             "",
-            "Comment · 0"
+            `Comment · ${Number(post.comment_count || 0)}`
         );
 
         commentLink.href = `/posts/${post.id}`;
@@ -122,15 +175,17 @@ document.addEventListener("DOMContentLoaded", function () {
         const viewLink = createElement("a", "", "View post");
         viewLink.href = `/posts/${post.id}`;
 
-        actions.append(commentLink);
+        actions.appendChild(commentLink);
 
         const currentUserId = feed.dataset.currentUserId;
 
         if (
             currentUserId &&
-            String(post.user_id) !== String(currentUserId)
+            authorId != null &&
+            String(authorId) !== String(currentUserId)
         ) {
             const privateForm = document.createElement("form");
+
             privateForm.method = "post";
             privateForm.action = `/posts/${post.id}/private-reply`;
 
@@ -156,16 +211,24 @@ document.addEventListener("DOMContentLoaded", function () {
         } else {
             feed.appendChild(article);
         }
+
+        console.log("Post rendered:", post.id);
     }
 
-    // --------------------------------------------------
-    // LIVE COMMENT RENDERING
-    // --------------------------------------------------
+    // ==================================================
+    // COMMENT RENDERING
+    // ==================================================
 
     function renderComment(comment) {
-        if (!commentsList || !comment || comment.id == null) return;
+        if (!commentsList || !comment || comment.id == null) {
+            return;
+        }
 
-        if (commentAlreadyExists(comment.id)) return;
+        if (findByDataId(commentsList, "data-comment-id", comment.id)) {
+            return;
+        }
+
+        const identityCode = comment.identity_code || "Community member";
 
         const emptyMessage = commentsList.querySelector(".empty-comments");
 
@@ -179,7 +242,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const avatar = createElement(
             "div",
             "avatar avatar-sm",
-            (comment.identity_code || "?").charAt(0)
+            identityCode.charAt(0)
         );
 
         const bubble = createElement("div", "comment-bubble");
@@ -187,10 +250,10 @@ document.addEventListener("DOMContentLoaded", function () {
         const profileLink = createElement(
             "a",
             "profile-link fw-semibold",
-            comment.identity_code || "Community member"
+            identityCode
         );
 
-        profileLink.href = `/u/${encodeURIComponent(comment.identity_code || "")}`;
+        profileLink.href = `/u/${encodeURIComponent(identityCode)}`;
 
         const content = createElement(
             "p",
@@ -203,40 +266,67 @@ document.addEventListener("DOMContentLoaded", function () {
 
         commentsList.appendChild(row);
 
-        const countElement = document.querySelector("#comment-count");
+        updateCommentCount();
 
-        if (countElement) {
-            const currentCount = Number(countElement.textContent) || 0;
-            countElement.textContent = currentCount + 1;
-        }
+        console.log("Comment rendered:", comment.id);
     }
 
-    // --------------------------------------------------
-    // SOCKET.IO EVENTS
-    // --------------------------------------------------
+    function updateCommentCount() {
+        const countElement = document.querySelector("#comment-count");
 
-    socket.on("connect", function () {
+        if (!countElement || !commentsList) return;
+
+        countElement.textContent = commentsList.querySelectorAll(
+            "[data-comment-id]"
+        ).length;
+    }
+
+    // ==================================================
+    // SOCKET CONNECTION
+    // ==================================================
+
+    socket.on("connect", () => {
         console.log("Socket.IO connected:", socket.id);
 
-        // Join the room for this post's public comments.
+        showNotification("Connected to the community.");
+
         if (postId) {
             socket.emit("join_post", {
                 post_id: Number(postId)
             });
+
+            console.log("Requested post room:", postId);
         }
     });
 
-    socket.on("connect_error", function (error) {
-        console.error("Socket.IO connection error:", error.message);
+    socket.on("connect_error", error => {
+        console.error("Socket connection failed:", error.message);
     });
 
-    socket.on("new_post", function (post) {
-        console.log("New post received:", post);
+    socket.on("disconnect", reason => {
+        console.warn("Socket disconnected:", reason);
+    });
+
+    socket.io.on("reconnect", attempt => {
+        console.log("Socket reconnected after attempts:", attempt);
+    });
+
+    // ==================================================
+    // NEW POST EVENT
+    // ==================================================
+
+    socket.on("new_post", post => {
+        console.log("Received new_post:", post);
+
         renderPost(post);
     });
 
-    socket.on("new_comment", function (comment) {
-        console.log("New comment received:", comment);
+    // ==================================================
+    // NEW COMMENT EVENT
+    // ==================================================
+
+    socket.on("new_comment", comment => {
+        console.log("Received new_comment:", comment);
 
         if (
             postId &&
@@ -246,7 +336,46 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    socket.on("disconnect", function (reason) {
-        console.warn("Socket.IO disconnected:", reason);
+    // ==================================================
+    // NOTIFICATION EVENT
+    // ==================================================
+
+    socket.on("notification", notification => {
+        console.log("Received notification:", notification);
+
+        if (!notification) return;
+
+        showNotification(
+            notification.message || "You have a new notification."
+        );
+
+        document.dispatchEvent(
+            new CustomEvent("community-notification", {
+                detail: notification
+            })
+        );
     });
+
+    // ==================================================
+    // PRESENCE EVENT
+    // ==================================================
+
+    socket.on("presence", data => {
+        console.log("Community presence:", data);
+
+        const onlineElement = document.querySelector("#online");
+
+        if (onlineElement && data) {
+            onlineElement.textContent = data.online;
+        }
+    });
+
+    // ==================================================
+    // SYSTEM EVENT
+    // ==================================================
+
+    socket.on("system", data => {
+        console.log("Community system event:", data);
+    });
+
 });

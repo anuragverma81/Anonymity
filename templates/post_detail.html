@@ -56,16 +56,16 @@
     </article>
 
     <h5 class="fw-bold mt-4">
-        Comments (<span id="comment-count">{{ comments|length }}</span>)
-    </h5>
+    Comments (<span id="comment-count">{{ comments|length }}</span>)
+     </h5>
 
     <div id="comments-list"
-         data-post-id="{{ post.id }}">
+     data-post-id="{{ post.id }}">
 
         {% for c in comments %}
 
         <div class="comment-row"
-             data-comment-id="{{ c.id }}">
+     data-comment-id="{{ c.id }}">
 
             <div class="avatar avatar-sm">
                 {{ c.identity_code[:1] }}
@@ -88,6 +88,7 @@
             </div>
 
         </div>
+
 
         {% else %}
 
@@ -125,6 +126,8 @@
             </div>
 
         </div>
+
+
     </form>
 
 </div>

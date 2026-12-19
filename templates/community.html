@@ -54,8 +54,10 @@
         </div>
     </form>
 
-    <div id="community-feed"
-         data-current-user-id="{{ session.get('user_id') }}">
+    <div class="feed-shell"
+     id="community-feed"
+     data-current-user-id="{{ session.get('user_id') }}">
+
 
         {% for p in posts %}
 
