@@ -167,14 +167,17 @@ def create_post():
 
     if post:
         socketio.emit(
-            'new_post',
+            "new_post",
             {
-                'id': post['id'],
-                'content': post['content'],
-                'created_at': str(post['created_at']),
-                'author_id': post['user_id'],
-                'identity_code': post['identity_code'],
-                'comment_count': 0
+                "id": post["id"],
+                "user_id": post["user_id"],
+                "author_id": post["user_id"],
+                "identity_code": post["identity_code"],
+                "display_name": post["display_name"],
+                "avatar_url": post["avatar_url"],
+                "content": post["content"],
+                "created_at": str(post["created_at"]),
+                "comment_count": 0
             },
             to=models.COMMUNITY_CODE
         )
@@ -260,6 +263,32 @@ def comment(pid):
                     },
                     to=f'post_{pid}'
                 )
+            if saved_comment:
+                socketio.emit(
+                    "new_comment",
+                    {
+                        "id": saved_comment["id"],
+                        "post_id": pid,
+                        "author_id": saved_comment["author_id"],
+                        "identity_code": saved_comment["identity_code"],
+                        "content": saved_comment["content"],
+                        "created_at": str(saved_comment["created_at"])
+                    },
+                    to=f"post_{pid}"
+                )
+
+                if post["user_id"] != session["user_id"]:
+                    socketio.emit(
+                        "notification",
+                        {
+                            "type": "new_comment",
+                            "post_id": pid,
+                            "message": (
+                                f'{saved_comment["identity_code"]} commented on your post.'
+                            )
+                        },
+                        to=f'user_{post["user_id"]}'
+                    )
 
     return redirect(
         url_for('routes.post_detail', pid=pid)

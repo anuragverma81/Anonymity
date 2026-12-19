@@ -1,25 +1,31 @@
 
 import os
 
+from dotenv import load_dotenv
 from flask import Flask
-from flask_socketio import SocketIO
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from flask_socketio import SocketIO
 from authlib.integrations.flask_client import OAuth
-from dotenv import load_dotenv
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 load_dotenv()
 
-socketio = SocketIO(async_mode="threading")
+# Socket.IO
+socketio = SocketIO(
+    async_mode="threading",
+    cors_allowed_origins=None,
+    logger=True,
+    engineio_logger=True
+)
 
-# No global rate limit. Individual write routes
-# will have their own limits.
+# Rate limiter
 limiter = Limiter(
     key_func=get_remote_address,
     default_limits=[]
 )
 
+# Google OAuth
 oauth = OAuth()
 
 
@@ -28,22 +34,29 @@ def create_app():
     app = Flask(
         __name__,
         template_folder="../templates",
-        static_folder="../static"
+        static_folder="../static",
+        static_url_path="/static"
     )
 
     app.config.update(
         SECRET_KEY=os.getenv("SECRET_KEY"),
         DATABASE_PATH=os.getenv("DATABASE_PATH", "chat_app.db"),
+
         COMMUNITY_HISTORY_LIMIT=int(
             os.getenv("COMMUNITY_HISTORY_LIMIT", "50")
         ),
+
         MAX_MESSAGE_LENGTH=1000,
+
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=True
     )
 
-    # Render HTTPS reverse proxy configuration
+    if not app.config["SECRET_KEY"]:
+        raise RuntimeError("SECRET_KEY is missing.")
+
+    # Render reverse proxy
     app.wsgi_app = ProxyFix(
         app.wsgi_app,
         x_proto=1,
@@ -55,8 +68,8 @@ def create_app():
     client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
 
     if not client_id or not client_secret:
-        app.logger.error(
-            "GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing!"
+        raise RuntimeError(
+            "Google OAuth credentials are missing."
         )
 
     oauth.init_app(app)
@@ -85,6 +98,7 @@ def create_app():
     app.teardown_appcontext(close_db)
 
     socketio.init_app(app)
+
     limiter.init_app(app)
 
     return app
