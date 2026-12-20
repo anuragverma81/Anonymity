@@ -61,8 +61,6 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => toast.remove(), 5000);
     }
 
-
-
     // ==========================================
     // 3. HELPER FUNCTIONS
     // ==========================================
