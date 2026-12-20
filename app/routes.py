@@ -290,6 +290,22 @@ def comment(pid):
                         to=f'user_{post["user_id"]}'
                     )
 
+                # Save comment
+                comment_id = models.add_comment(pid, session["user_id"], content)
+
+                # Get updated comment count
+                comment_count = len(models.get_comments(pid))
+
+                # Broadcast updated count to everyone in the community
+                socketio.emit(
+                    "comment_count_updated",
+                    {
+                        "post_id": pid,
+                        "comment_count": comment_count
+                    },
+                    to=models.COMMUNITY_CODE
+                )
+
     return redirect(
         url_for('routes.post_detail', pid=pid)
     )

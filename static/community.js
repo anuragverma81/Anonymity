@@ -61,6 +61,22 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => toast.remove(), 5000);
     }
 
+    socket.on("comment_count_updated", function (data) {
+    console.log("Comment count updated:", data);
+
+    const postCard = document.querySelector(
+        `[data-post-id="${data.post_id}"]`
+    );
+
+    if (!postCard) return;
+
+    const countElement = postCard.querySelector(".comment-count");
+
+    if (countElement) {
+        countElement.textContent = data.comment_count;
+    }
+});
+
     // ==========================================
     // 3. HELPER FUNCTIONS
     // ==========================================
