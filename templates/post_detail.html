@@ -58,13 +58,6 @@
     <h5 class="fw-bold mt-4">
     Comments (<span id="comment-count">{{ comments|length }}</span>)
      </h5>
-
-    <a href="{{ url_for('routes.post_detail', pid=post.id) }}">
-    Comment ·
-    <span class="comment-count">
-        {{ post.comment_count }}
-    </span>
-</a>
     
 
     <div id="comments-list"
