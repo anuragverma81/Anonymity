@@ -216,84 +216,108 @@ def post_detail(pid):
 @bp.route('/posts/<int:pid>/comment', methods=['POST'])
 @limiter.limit("15 per minute")
 def comment(pid):
+
+    # 1. Check authentication/access.
     g = gate()
 
     if g:
         return g
 
+    # 2. Fetch post.
     post = models.get_post(pid)
 
     if not post:
         abort(404)
 
+    user_id = session.get('user_id')
+
+    if not user_id:
+        abort(401)
+
+    # 3. Sanitize comment.
     content = sanitize_message(
         request.form.get('content', ''),
         1000
     )
 
-    if content:
-        comment_id = models.add_comment(
-            pid,
-            session['user_id'],
-            content
+    if not content:
+        return redirect(
+            url_for('routes.post_detail', pid=pid)
         )
 
-        # Fetch the exact newly created comment.
-        if comment_id:
-            db_comments = models.get_comments(pid)
+    # 4. Save comment exactly once.
+    comment_id = models.add_comment(
+        pid,
+        user_id,
+        content
+    )
 
-            saved_comment = next(
-                (
-                    c for c in db_comments
-                    if c['id'] == comment_id
-                ),
-                None
+    if not comment_id:
+        return redirect(
+            url_for('routes.post_detail', pid=pid)
+        )
+
+    # 5. Fetch the newly saved comment.
+    db_comments = models.get_comments(pid)
+
+    saved_comment = next(
+        (
+            c for c in db_comments
+            if str(c['id']) == str(comment_id)
+        ),
+        None
+    )
+
+    if not saved_comment:
+        current_app.logger.error(
+            f"Comment {comment_id} saved but could not be retrieved."
+        )
+
+        return redirect(
+            url_for('routes.post_detail', pid=pid)
+        )
+
+    # 6. Prepare comment payload.
+    comment_data = {
+        'id': saved_comment['id'],
+        'post_id': pid,
+        'author_id': saved_comment['author_id'],
+        'identity_code': saved_comment['identity_code'],
+        'content': saved_comment['content'],
+        'created_at': str(saved_comment['created_at'])
+    }
+
+    # 7. Emit comment event ONCE.
+    socketio.emit(
+        'new_comment',
+        comment_data,
+        to=f'post_{pid}'
+    )
+
+    # 8. Notify post owner.
+    post_owner_id = post['user_id']
+
+    if str(post_owner_id) != str(user_id):
+
+        notification_data = {
+            'type': 'new_comment',
+            'post_id': pid,
+            'message': (
+                f'{saved_comment["identity_code"]} '
+                'commented on your post.'
             )
+        }
 
-            if saved_comment:
-                socketio.emit(
-                    'new_comment',
-                    {
-                        'id': saved_comment['id'],
-                        'post_id': pid,
-                        'author_id': saved_comment['author_id'],
-                        'identity_code': saved_comment['identity_code'],
-                        'content': saved_comment['content'],
-                        'created_at': str(saved_comment['created_at'])
-                    },
-                    to=f'post_{pid}'
-                )
-            if saved_comment:
-                socketio.emit(
-                    "new_comment",
-                    {
-                        "id": saved_comment["id"],
-                        "post_id": pid,
-                        "author_id": saved_comment["author_id"],
-                        "identity_code": saved_comment["identity_code"],
-                        "content": saved_comment["content"],
-                        "created_at": str(saved_comment["created_at"])
-                    },
-                    to=f"post_{pid}"
-                )
+        socketio.emit(
+            'notification',
+            notification_data,
+            to=f'user_{post_owner_id}'
+        )
 
-                if post["user_id"] != session["user_id"]:
-                    socketio.emit(
-                        "notification",
-                        {
-                            "type": "new_comment",
-                            "post_id": pid,
-                            "message": (
-                                f'{saved_comment["identity_code"]} commented on your post.'
-                            )
-                        },
-                        to=f'user_{post["user_id"]}'
-                    )
-
+    # 9. Redirect.
     return redirect(
         url_for('routes.post_detail', pid=pid)
     )
-
 
 # =====================================================
 # USER PROFILE
