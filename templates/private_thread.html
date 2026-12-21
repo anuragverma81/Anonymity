@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 
 
-{% block title %}Private reply · Chats{% endblock %}
-{% block content %}<div class="narrow"><a href="{{url_for('routes.inbox')}}" class="text-secondary">← Back to private replies</a>
+{% block title %}Private reply{% endblock %}
+{% block content %}<div class="narrow">
+    <a href="{{url_for('routes.inbox')}}" class="text-secondary">← Back to private replies</a>
     <h2 class="fw-bold mt-3">Private conversation</h2>
+
     <p class="text-secondary">With <a href="{{url_for('routes.profile',code=other_code)}}">{{other_code}}</a>
     </p><div class="card mb-3">
         <div class="card-body">

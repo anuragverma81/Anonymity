@@ -1,6 +1,15 @@
-{% extends "base.html" %}{% block title %}Sign in · Chats Community{% endblock %}{% block content %}
-<section class="welcome-card mx-auto text-center"><div class="brand-mark mb-3"></div>
+{% extends "base.html" %}
+{% block title %}Sign in · Chats Community{% endblock %}
+{% block content %}
+<section class="welcome-card mx-auto text-center">
+    <div class="brand-mark mb-3">
+
+    </div>
 <h1 class="fw-bold mb-2">One community. One identity.</h1>
+
 <p class="text-secondary mb-4">Sign in with Google to join the conversation. Your unique community code stays the same whenever you return.</p>
-<a class="btn btn-dark btn-lg w-100 google-btn" href="{{url_for('routes.login')}}"><span class="google-g">G</span> Continue with Google</a>
-<p class="small text-secondary mt-3 mb-0">Your Google email is not shown to other community members.</p></section>{% endblock %}
+<a class="btn btn-dark btn-lg w-100 google-btn" href="{{url_for('routes.login')}}">
+    <span class="google-g">G</span> Continue with Google</a>
+<p class="small text-secondary mt-3 mb-0">Your Google email is not shown to other community members.</p>
+</section>
+{% endblock %}

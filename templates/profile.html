@@ -1,1 +1,27 @@
-{% extends "base.html" %}{% block title %}{{user.identity_code}} · Profile{% endblock %}{% block content %}<div class="narrow"><div class="card profile-card mb-4"><div class="card-body text-center"><div class="profile-avatar mx-auto mb-3">{{user.identity_code[:1]}}</div><h2 class="fw-bold font-monospace">{{user.identity_code}}</h2><p class="text-secondary mt-3">{{user.bio or "This member hasn't added a bio yet."}}</p>{% if is_own %}<hr><form method="post" action="{{url_for('routes.edit_profile')}}" class="text-start"><label class="form-label">Bio</label><textarea class="form-control" name="bio" maxlength="240" rows="2">{{user.bio}}</textarea><button class="btn btn-primary mt-3">Save profile</button></form>{% endif %}</div></div><h5 class="fw-bold">Posts by {{user.identity_code}}</h5>{% for p in posts %}<article class="card post-card mb-3"><div class="card-body"><p class="post-content">{{p.content}}</p><a href="{{url_for('routes.post_detail',pid=p.id)}}">Comments · {{p.comment_count}}</a></div></article>{% else %}<p class="text-secondary">No posts yet.</p>{% endfor %}</div>{% endblock %}
+{% extends "base.html" %}
+{% block title %}{{user.identity_code}} · Profile{% endblock %}
+{% block content %}<div class="narrow"><div class="card profile-card mb-4">
+    <div class="card-body text-center">
+        <div class="profile-avatar mx-auto mb-3">{{user.identity_code[:1]}}</div>
+        <h2 class="fw-bold font-monospace">{{user.identity_code}}</h2>
+        <p class="text-secondary mt-3">{{user.bio or "This member hasn't added a bio yet."}}</p>
+        {% if is_own %}<hr><form method="post" action="{{url_for('routes.edit_profile')}}" class="text-start">
+        <label class="form-label">Bio</label>
+        <textarea class="form-control" name="bio" maxlength="240" rows="2">{{user.bio}}</textarea>
+        <button class="btn btn-primary mt-3">Save profile</button>
+    </form>{% endif %}</div></div><h5 class="fw-bold">Posts by {{user.identity_code}}</h5>
+    {% for p in posts %}
+    <article class="card post-card mb-3">
+        <div class="card-body">
+            <p class="post-content">{{p.content}}</p>
+            <a href="{{url_for('routes.post_detail',pid=p.id)}}">
+                Comments · {{p.comment_count}}
+            </a>
+        </div>
+    </article>
+    {% else %}
+    <p class="text-secondary">No posts yet.</p>
+    {% endfor %}
+</div>
+
+{% endblock %}
