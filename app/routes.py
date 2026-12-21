@@ -490,35 +490,40 @@ def private_thread(tid):
 
 @bp.route('/inbox/<int:tid>/send', methods=['POST'])
 @limiter.limit("20 per minute")
-def send_private_message(tid):
-    g = gate()
 
-    if g:
-        return g
+def gate():
+    user_id = session.get("user_id")
+    identity_code = session.get("identity_code")
 
-    thread = models.get_private_thread(
-        tid,
-        session['user_id']
-    )
+    # Check whether a login session exists.
+    if not user_id or not identity_code:
+        session.clear()
+        return redirect(url_for("routes.home"))
 
-    if not thread:
-        abort(404)
+    # Verify that the user still exists in SQLite.
+    user = models.get_user(user_id)
 
-    content = sanitize_message(
-        request.form.get('content', ''),
-        1000
-    )
-
-    if content:
-        models.add_private_message(
-            tid,
-            session['user_id'],
-            content
+    if not user:
+        current_app.logger.warning(
+            "Stale session detected. User ID %s does not exist.",
+            user_id
         )
+        session.clear()
+        flash("Your session expired. Please sign in again.", "warning")
+        return redirect(url_for("routes.home"))
 
-    return redirect(
-        url_for('routes.private_thread', tid=tid)
-    )
+    # Verify that the identity code belongs to this user.
+    if user["identity_code"] != identity_code:
+        current_app.logger.warning(
+            "Session identity mismatch for user ID %s.",
+            user_id
+        )
+        session.clear()
+        flash("Please sign in again.", "warning")
+        return redirect(url_for("routes.home"))
+
+    return None
+
 
 
 # =====================================================
