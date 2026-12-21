@@ -268,6 +268,19 @@ def comment(pid):
         None
     )
 
+    # Get the actual comment count from database.
+    all_comments = models.get_comments(pid)
+    comment_count = len(all_comments)
+
+    # Broadcast updated count to connected clients.
+    socketio.emit(
+        'comment_count_update',
+        {
+            'post_id': pid,
+            'comment_count': comment_count
+        }
+    )
+
     if not saved_comment:
         current_app.logger.error(
             f"Comment {comment_id} saved but could not be retrieved."

@@ -56,7 +56,10 @@
     </article>
 
     <h5 class="fw-bold mt-4">
-    Comments (<span id="comment-count">{{ comments|length }}</span>)
+    Comment ·
+<span data-comment-count-post="{{ post.id }}">
+    {{ post.comment_count }}
+</span>
      </h5>
 
 

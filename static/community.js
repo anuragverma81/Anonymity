@@ -426,6 +426,20 @@ function updateCommentCount(serverCount = null) {
         );
     });
 
+    socket.on('comment_count_update', function(data) {
+
+    const postId = String(data.post_id);
+
+    const countElement = document.querySelector(
+        `[data-comment-count-post="${postId}"]`
+    );
+
+    if (countElement) {
+        countElement.textContent = data.comment_count;
+    }
+
+});
+
     // ==========================================
     // 11. ONLINE PRESENCE
     // ==========================================
@@ -464,3 +478,5 @@ function updateCommentCount(serverCount = null) {
     });
 
 });
+
+
