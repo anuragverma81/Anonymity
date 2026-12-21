@@ -1,28 +1,113 @@
+
 {% extends "base.html" %}
 
-
 {% block title %}Private reply{% endblock %}
-{% block content %}<div class="narrow">
-    <a href="{{url_for('routes.inbox')}}" class="text-secondary">← Back to private replies</a>
-    <h2 class="fw-bold mt-3">Private conversation</h2>
 
-    <p class="text-secondary">With <a href="{{url_for('routes.profile',code=other_code)}}">{{other_code}}</a>
-    </p><div class="card mb-3">
+{% block content %}
+
+<div class="narrow">
+
+    <!-- Back navigation -->
+    <a href="{{ url_for('routes.inbox') }}"
+       class="text-secondary text-decoration-none">
+        ← Back to private replies
+    </a>
+
+    <!-- Conversation heading -->
+    <h2 class="fw-bold mt-3">
+        Private conversation
+    </h2>
+
+    <p class="text-secondary">
+        With
+        <a href="{{ url_for('routes.profile', code=other_code) }}"
+           class="profile-link">
+            {{ other_code }}
+        </a>
+    </p>
+
+    <!-- Original post -->
+    <div class="card mb-3">
         <div class="card-body">
-        <div class="small text-secondary">REPLYING TO POST</div>{{thread.post_content}}
-    </div>
-    </div>
-    <div class="private-messages">{% for m in messages %}
-        <div class="private-message {% if m.sender_id==current_user_id %}mine{% endif %}">
-            <div class="small text-secondary">
-                <a href="{{url_for('routes.profile',code=m.identity_code)}}">{{m.identity_code}}</a> · {{m.created_at}}</div>
-            <div class="message-bubble">{{m.content}}</div>
-        </div>{% else %}<p class="text-secondary text-center">Start the private conversation below.</p>{% endfor %}</div>
 
-    <form class="card mt-3" method="post" action="{{url_for('routes.send_private_message',tid=thread.id)}}">
+            <div class="small text-secondary mb-2">
+                REPLYING TO POST
+            </div>
 
-        <div class="card-body"><textarea class="form-control" name="content" maxlength="1000" rows="2" placeholder="Write a private reply…" required></textarea>
-            <div class="text-end mt-2"><button class="btn btn-primary">Send privately</button></div>
-        </div></form>
+            <div class="post-content">
+                {{ thread.post_content }}
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Private messages -->
+    <div class="private-messages" id="private-messages">
+
+        {% for m in messages %}
+
+            <div class="private-message
+                {% if m.sender_id == current_user_id %}mine{% endif %}">
+
+                <div class="small text-secondary mb-1">
+
+                    <a href="{{ url_for('routes.profile', code=m.identity_code) }}"
+                       class="profile-link">
+                        {{ m.identity_code }}
+                    </a>
+
+                    · {{ m.created_at }}
+
+                </div>
+
+                <div class="message-bubble">
+                    {{ m.content }}
+                </div>
+
+            </div>
+
+        {% else %}
+
+            <p class="text-secondary text-center">
+                Start the private conversation below.
+            </p>
+
+        {% endfor %}
+
+    </div>
+
+    <!-- Send private message -->
+    <form
+        class="card mt-3"
+        method="POST"
+        action="/inbox/{{ thread.id }}/send"
+    >
+
+        <div class="card-body">
+
+            <textarea
+                class="form-control"
+                name="content"
+                maxlength="1000"
+                rows="2"
+                placeholder="Write a private reply…"
+                required
+            ></textarea>
+
+            <div class="text-end mt-2">
+
+                <button
+                    type="submit"
+                    class="btn btn-primary">
+                    Send privately
+                </button>
+
+            </div>
+
+        </div>
+
+    </form>
+
 </div>
+
 {% endblock %}
