@@ -311,25 +311,25 @@ document.addEventListener("DOMContentLoaded", () => {
     // 6. COMMENT COUNTER
     // ==========================================
 
-    function updateCommentCount(serverCount = null) {
-        const countElement =
-            document.querySelector("#comment-count");
 
-        if (!countElement || !commentsList) return;
+function updateCommentCount(serverCount = null) {
+    const countElement = document.querySelector("#comment-count");
 
-        const existingCount =
-            commentsList.querySelectorAll(
-                "[data-comment-id]"
-            ).length;
+    if (!countElement) return;
 
-        const count =
-            serverCount !== null &&
-            Number.isFinite(Number(serverCount))
-                ? Number(serverCount)
-                : existingCount;
+    const existingCount = commentsList
+        ? commentsList.querySelectorAll("[data-comment-id]").length
+        : 0;
 
-        countElement.textContent = count;
-    }
+    const count =
+        serverCount !== null &&
+        Number.isFinite(Number(serverCount))
+            ? Number(serverCount)
+            : existingCount;
+
+    countElement.textContent = count;
+}
+
 
     // ==========================================
     // 7. SOCKET CONNECTION
