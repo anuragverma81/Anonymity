@@ -489,7 +489,6 @@ def private_thread(tid):
 # =====================================================
 
 @bp.route('/inbox/<int:tid>/send', methods=['POST'])
-@limiter.limit("20 per minute")
 
 def gate():
     user_id = session.get("user_id")

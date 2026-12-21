@@ -18,7 +18,10 @@
                 <a href="{{url_for('routes.profile',code=m.identity_code)}}">{{m.identity_code}}</a> · {{m.created_at}}</div>
             <div class="message-bubble">{{m.content}}</div>
         </div>{% else %}<p class="text-secondary text-center">Start the private conversation below.</p>{% endfor %}</div>
-    <form class="card mt-3" method="post" action="{{url_for('routes.send_private_message',tid=thread.id)}}">
+
+        <form class="card mt-3" method="POST"
+      action="/inbox/{{ thread.id }}/send">
+            
         <div class="card-body"><textarea class="form-control" name="content" maxlength="1000" rows="2" placeholder="Write a private reply…" required></textarea>
             <div class="text-end mt-2"><button class="btn btn-primary">Send privately</button></div>
         </div></form>
