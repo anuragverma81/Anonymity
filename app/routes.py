@@ -449,6 +449,17 @@ def inbox():
         threads=models.get_inbox(session['user_id'])
     )
 
+#===========================================================
+#PRIVATE REPLY
+
+@bp.route('/posts/<int:pid>/private-reply',methods=['POST'])
+def private_reply(pid):
+ g=gate()
+ if g:return g
+ tid=models.get_or_create_private_thread(pid,session['user_id'])
+ if tid is None:flash('You cannot privately reply to your own post.','warning');return redirect(url_for('routes.post_detail',pid=pid))
+ return redirect(url_for('routes.private_thread',tid=tid))
+#====================================================================
 
 # =====================================================
 # PRIVATE CONVERSATION
