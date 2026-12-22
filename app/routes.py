@@ -8,13 +8,13 @@ from flask import (
     current_app,
     flash,
     request,
-    abort
+    abort,
 )
 
 from . import models, oauth, limiter, socketio
 from .services import sanitize_message
 
-bp = Blueprint('routes', __name__)
+bp = Blueprint("routes", __name__)
 
 
 # =====================================================
@@ -22,8 +22,34 @@ bp = Blueprint('routes', __name__)
 # =====================================================
 
 def gate():
-    if not session.get('user_id') or not session.get('identity_code'):
-        return redirect(url_for('routes.home'))
+    """Validate the current login session against the database."""
+    user_id = session.get("user_id")
+    identity_code = session.get("identity_code")
+
+    if not user_id or not identity_code:
+        session.clear()
+        return redirect(url_for("routes.home"))
+
+    user = models.get_user(user_id)
+
+    if not user:
+        current_app.logger.warning(
+            "Stale session detected. User ID %s does not exist.",
+            user_id,
+        )
+        session.clear()
+        flash("Your session expired. Please sign in again.", "warning")
+        return redirect(url_for("routes.home"))
+
+    if user["identity_code"] != identity_code:
+        current_app.logger.warning(
+            "Session identity mismatch for user ID %s.",
+            user_id,
+        )
+        session.clear()
+        flash("Please sign in again.", "warning")
+        return redirect(url_for("routes.home"))
+
     return None
 
 
@@ -31,99 +57,88 @@ def gate():
 # HOME
 # =====================================================
 
-@bp.route('/')
+@bp.route("/")
 def home():
-    if session.get('user_id'):
-        return redirect(url_for('routes.community'))
+    if session.get("user_id"):
+        return redirect(url_for("routes.community"))
 
-    return render_template('home.html')
+    return render_template("home.html")
 
 
 # =====================================================
 # GOOGLE AUTHENTICATION
 # =====================================================
 
-@bp.route('/login')
+@bp.route("/login")
 def login():
     try:
-        if not current_app.config.get('SECRET_KEY'):
+        if not current_app.config.get("SECRET_KEY"):
             raise RuntimeError("Flask SECRET_KEY is missing.")
 
         redirect_uri = url_for(
-            'routes.auth_callback',
-            _external=True
+            "routes.auth_callback",
+            _external=True,
         )
 
         return oauth.google.authorize_redirect(redirect_uri)
 
     except Exception:
         current_app.logger.exception("Google login failed")
-
-        flash(
-            'Google sign-in could not be started.',
-            'danger'
-        )
-
-        return redirect(url_for('routes.home'))
+        flash("Google sign-in could not be started.", "danger")
+        return redirect(url_for("routes.home"))
 
 
-@bp.route('/auth/callback')
+@bp.route("/auth/callback")
 def auth_callback():
     try:
         token = oauth.google.authorize_access_token()
-
-        info = token.get('userinfo') or oauth.google.userinfo()
+        info = token.get("userinfo") or oauth.google.userinfo()
 
         if not info:
             raise ValueError("Google user information is missing.")
 
-        sub = info.get('sub')
+        sub = info.get("sub")
 
         if not sub:
             raise ValueError("Google subject ID is missing.")
 
         member = models.get_or_create_google_user(
             sub,
-            info.get('name'),
-            info.get('picture')
+            info.get("name"),
+            info.get("picture"),
         )
 
         session.clear()
 
         session.update(
-            user_id=member['id'],
-            identity_code=member['identity_code'],
-            room=models.COMMUNITY_CODE
+            user_id=member["id"],
+            identity_code=member["identity_code"],
+            room=models.COMMUNITY_CODE,
         )
 
-        return redirect(url_for('routes.community'))
+        return redirect(url_for("routes.community"))
 
     except Exception:
         current_app.logger.exception("Google authentication failed")
-
-        flash(
-            'Google sign-in failed. Please try again.',
-            'danger'
-        )
-
-        return redirect(url_for('routes.home'))
+        flash("Google sign-in failed. Please try again.", "danger")
+        return redirect(url_for("routes.home"))
 
 
 # =====================================================
 # LOGOUT
 # =====================================================
 
-@bp.route('/logout', methods=['POST'])
+@bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()
-    return redirect(url_for('routes.home'))
+    return redirect(url_for("routes.home"))
 
 
 # =====================================================
 # COMMUNITY FEED
 # =====================================================
 
-@bp.route('/community')
+@bp.route("/community")
 def community():
     g = gate()
 
@@ -131,9 +146,9 @@ def community():
         return g
 
     return render_template(
-        'community.html',
-        identity_code=session['identity_code'],
-        posts=models.get_feed()
+        "community.html",
+        identity_code=session["identity_code"],
+        posts=models.get_feed(),
     )
 
 
@@ -141,7 +156,7 @@ def community():
 # CREATE POST
 # =====================================================
 
-@bp.route('/posts', methods=['POST'])
+@bp.route("/posts", methods=["POST"])
 @limiter.limit("10 per minute")
 def create_post():
     g = gate()
@@ -150,17 +165,17 @@ def create_post():
         return g
 
     content = sanitize_message(
-        request.form.get('content', ''),
-        2000
+        request.form.get("content", ""),
+        2000,
     )
 
     if not content:
-        flash('Write something before publishing.', 'warning')
-        return redirect(url_for('routes.community'))
+        flash("Write something before publishing.", "warning")
+        return redirect(url_for("routes.community"))
 
     post_id = models.create_post(
-        session['user_id'],
-        content
+        session["user_id"],
+        content,
     )
 
     post = models.get_post(post_id)
@@ -177,19 +192,19 @@ def create_post():
                 "avatar_url": post["avatar_url"],
                 "content": post["content"],
                 "created_at": str(post["created_at"]),
-                "comment_count": 0
+                "comment_count": 0,
             },
-            to=models.COMMUNITY_CODE
+            to=models.COMMUNITY_CODE,
         )
 
-    return redirect(url_for('routes.community'))
+    return redirect(url_for("routes.community"))
 
 
 # =====================================================
 # POST DETAILS
 # =====================================================
 
-@bp.route('/posts/<int:pid>')
+@bp.route("/posts/<int:pid>")
 def post_detail(pid):
     g = gate()
 
@@ -202,10 +217,10 @@ def post_detail(pid):
         abort(404)
 
     return render_template(
-        'post_detail.html',
+        "post_detail.html",
         post=post,
         comments=models.get_comments(pid),
-        current_user_id=session['user_id']
+        current_user_id=session["user_id"],
     )
 
 
@@ -213,130 +228,113 @@ def post_detail(pid):
 # PUBLIC COMMENTS
 # =====================================================
 
-@bp.route('/posts/<int:pid>/comment', methods=['POST'])
+@bp.route("/posts/<int:pid>/comment", methods=["POST"])
 @limiter.limit("15 per minute")
 def comment(pid):
-
-    # 1. Check authentication/access.
     g = gate()
 
     if g:
         return g
 
-    # 2. Fetch post.
     post = models.get_post(pid)
 
     if not post:
         abort(404)
 
-    user_id = session.get('user_id')
+    user_id = session["user_id"]
 
-    if not user_id:
-        abort(401)
-
-    # 3. Sanitize comment.
     content = sanitize_message(
-        request.form.get('content', ''),
-        1000
+        request.form.get("content", ""),
+        1000,
     )
 
     if not content:
         return redirect(
-            url_for('routes.post_detail', pid=pid)
+            url_for("routes.post_detail", pid=pid)
         )
 
-    # 4. Save comment exactly once.
     comment_id = models.add_comment(
         pid,
         user_id,
-        content
+        content,
     )
 
     if not comment_id:
         return redirect(
-            url_for('routes.post_detail', pid=pid)
+            url_for("routes.post_detail", pid=pid)
         )
 
-    # 5. Fetch the newly saved comment.
-    db_comments = models.get_comments(pid)
+    all_comments = models.get_comments(pid)
 
     saved_comment = next(
         (
-            c for c in db_comments
-            if str(c['id']) == str(comment_id)
+            c for c in all_comments
+            if str(c["id"]) == str(comment_id)
         ),
-        None
+        None,
     )
 
-    # Get the actual comment count from database.
-    all_comments = models.get_comments(pid)
     comment_count = len(all_comments)
 
-    # Broadcast updated count to connected clients.
     socketio.emit(
-        'comment_count_update',
+        "comment_count_update",
         {
-            'post_id': pid,
-            'comment_count': comment_count
-        }
+            "post_id": pid,
+            "comment_count": comment_count,
+        },
     )
 
     if not saved_comment:
         current_app.logger.error(
-            f"Comment {comment_id} saved but could not be retrieved."
+            "Comment %s was saved but could not be retrieved.",
+            comment_id,
         )
 
         return redirect(
-            url_for('routes.post_detail', pid=pid)
+            url_for("routes.post_detail", pid=pid)
         )
 
-    # 6. Prepare comment payload.
     comment_data = {
-        'id': saved_comment['id'],
-        'post_id': pid,
-        'author_id': saved_comment['author_id'],
-        'identity_code': saved_comment['identity_code'],
-        'content': saved_comment['content'],
-        'created_at': str(saved_comment['created_at'])
+        "id": saved_comment["id"],
+        "post_id": pid,
+        "author_id": saved_comment["author_id"],
+        "identity_code": saved_comment["identity_code"],
+        "content": saved_comment["content"],
+        "created_at": str(saved_comment["created_at"]),
     }
 
-    # 7. Emit comment event ONCE.
     socketio.emit(
-        'new_comment',
+        "new_comment",
         comment_data,
-        to=f'post_{pid}'
+        to=f"post_{pid}",
     )
 
-    # 8. Notify post owner.
-    post_owner_id = post['user_id']
+    post_owner_id = post["user_id"]
 
     if str(post_owner_id) != str(user_id):
-
-        notification_data = {
-            'type': 'new_comment',
-            'post_id': pid,
-            'message': (
-                f'{saved_comment["identity_code"]} '
-                'commented on your post.'
-            )
-        }
-
         socketio.emit(
-            'notification',
-            notification_data,
-            to=f'user_{post_owner_id}'
+            "notification",
+            {
+                "type": "new_comment",
+                "post_id": pid,
+                "message": (
+                    f'{saved_comment["identity_code"]} '
+                    "commented on your post."
+                ),
+            },
+            to=f"user_{post_owner_id}",
         )
 
-    # 9. Redirect.
     return redirect(
-        url_for('routes.post_detail', pid=pid)
+        url_for("routes.post_detail", pid=pid)
     )
+
 
 # =====================================================
 # USER PROFILE
 # =====================================================
 
-@bp.route('/u/<code>')
+@bp.route("/u/<code>")
 def profile(code):
     g = gate()
 
@@ -351,14 +349,14 @@ def profile(code):
     posts = [
         post
         for post in models.get_feed(100)
-        if post['author_id'] == user['id']
+        if post["author_id"] == user["id"]
     ]
 
     return render_template(
-        'profile.html',
+        "profile.html",
         user=user,
         posts=posts,
-        is_own=user['id'] == session['user_id']
+        is_own=user["id"] == session["user_id"],
     )
 
 
@@ -366,7 +364,7 @@ def profile(code):
 # EDIT PROFILE
 # =====================================================
 
-@bp.route('/profile/edit', methods=['POST'])
+@bp.route("/profile/edit", methods=["POST"])
 def edit_profile():
     g = gate()
 
@@ -375,69 +373,80 @@ def edit_profile():
 
     name = (
         sanitize_message(
-            request.form.get('display_name', ''),
-            60
+            request.form.get("display_name", ""),
+            60,
         )
-        or session['identity_code']
+        or session["identity_code"]
     )
 
     bio = sanitize_message(
-        request.form.get('bio', ''),
-        240
+        request.form.get("bio", ""),
+        240,
     )
 
     models.update_profile(
-        session['user_id'],
+        session["user_id"],
         name,
-        bio
+        bio,
     )
 
-    flash('Profile updated.', 'success')
+    flash("Profile updated.", "success")
 
     return redirect(
         url_for(
-            'routes.profile',
-            code=session['identity_code']
+            "routes.profile",
+            code=session["identity_code"],
         )
     )
 
-'''
+
 # =====================================================
-# PRIVATE REPLIES
+# START PRIVATE REPLY
 # =====================================================
 
-@bp.route('/posts/<int:pid>/private-reply', methods=['POST'])
+@bp.route(
+    "/posts/<int:pid>/private-reply",
+    methods=["POST"],
+)
 def private_reply(pid):
     g = gate()
 
     if g:
         return g
 
-    tid = models.get_or_create_private_thread(
+    post = models.get_post(pid)
+
+    if not post:
+        abort(404)
+
+    thread_id = models.get_or_create_private_thread(
         pid,
-        session['user_id']
+        session["user_id"],
     )
 
-    if tid is None:
+    if thread_id is None:
         flash(
-            'You cannot privately reply to your own post.',
-            'warning'
+            "You cannot privately reply to your own post.",
+            "warning",
         )
 
         return redirect(
-            url_for('routes.post_detail', pid=pid)
+            url_for("routes.post_detail", pid=pid)
         )
 
     return redirect(
-        url_for('routes.private_thread', tid=tid)
+        url_for(
+            "routes.private_thread",
+            tid=thread_id,
+        )
     )
 
-'''
+
 # =====================================================
 # INBOX
 # =====================================================
 
-@bp.route('/inbox')
+@bp.route("/inbox")
 def inbox():
     g = gate()
 
@@ -445,27 +454,16 @@ def inbox():
         return g
 
     return render_template(
-        'inbox.html',
-        threads=models.get_inbox(session['user_id'])
+        "inbox.html",
+        threads=models.get_inbox(session["user_id"]),
     )
 
-#===========================================================
-#PRIVATE REPLY
-
-@bp.route('/posts/<int:pid>/private-reply',methods=['POST'])
-def private_reply(pid):
- g=gate()
- if g:return g
- tid=models.get_or_create_private_thread(pid,session['user_id'])
- if tid is None:flash('You cannot privately reply to your own post.','warning');return redirect(url_for('routes.post_detail',pid=pid))
- return redirect(url_for('routes.private_thread',tid=tid))
-#====================================================================
 
 # =====================================================
 # PRIVATE CONVERSATION
 # =====================================================
 
-@bp.route('/inbox/<int:tid>')
+@bp.route("/inbox/<int:tid>")
 def private_thread(tid):
     g = gate()
 
@@ -474,60 +472,99 @@ def private_thread(tid):
 
     thread = models.get_private_thread(
         tid,
-        session['user_id']
+        session["user_id"],
     )
 
     if not thread:
         abort(404)
 
-    other_code = (
-        thread['code_b']
-        if thread['code_a'] == session['identity_code']
-        else thread['code_a']
-    )
+    if thread["code_a"] == session["identity_code"]:
+        other_code = thread["code_b"]
+    else:
+        other_code = thread["code_a"]
 
     return render_template(
-        'private_thread.html',
+        "private_thread.html",
         thread=thread,
         messages=models.get_private_messages(tid),
         other_code=other_code,
-        current_user_id=session['user_id']
+        current_user_id=session["user_id"],
     )
+
+
 # =====================================================
 # SEND PRIVATE MESSAGE
 # =====================================================
-@bp.route('/inbox/<int:tid>/send', methods=['POST'])
+
+@bp.route(
+    "/inbox/<int:tid>/send",
+    methods=["POST"],
+)
 @limiter.limit("20 per minute")
+def send_private_message(tid):
+    g = gate()
 
-def gate():
-    user_id = session.get("user_id")
-    identity_code = session.get("identity_code")
+    if g:
+        return g
 
-    if not user_id or not identity_code:
-        session.clear()
-        return redirect(url_for("routes.home"))
+    # Verify that the current user belongs to this thread.
+    thread = models.get_private_thread(
+        tid,
+        session["user_id"],
+    )
 
-    user = models.get_user(user_id)
+    if not thread:
+        abort(404)
 
-    if not user:
-        session.clear()
-        flash("Your session expired. Please sign in again.", "warning")
-        return redirect(url_for("routes.home"))
+    content = sanitize_message(
+        request.form.get("content", ""),
+        1000,
+    )
 
-    if user["identity_code"] != identity_code:
-        session.clear()
-        flash("Please sign in again.", "warning")
-        return redirect(url_for("routes.home"))
+    if not content:
+        flash(
+            "Write a message before sending.",
+            "warning",
+        )
 
-    return None
+        return redirect(
+            url_for("routes.private_thread", tid=tid)
+        )
+
+    try:
+        models.add_private_message(
+            tid,
+            session["user_id"],
+            content,
+        )
+
+    except Exception:
+        current_app.logger.exception(
+            "Failed to save private message in thread %s.",
+            tid,
+        )
+
+        flash(
+            "Your private message could not be sent. Please try again.",
+            "danger",
+        )
+
+        return redirect(
+            url_for("routes.private_thread", tid=tid)
+        )
+
+    return redirect(
+        url_for("routes.private_thread", tid=tid)
+    )
+
 
 # =====================================================
 # PRIVACY POLICY
 # =====================================================
 
-@bp.route('/privacy')
+@bp.route("/privacy")
 def privacy():
-    return render_template('privacy.html')
+    return render_template("privacy.html")
 
 
 # =====================================================
@@ -536,4 +573,4 @@ def privacy():
 
 @bp.app_errorhandler(404)
 def not_found(error):
-    return render_template('404.html'), 404
+    return render_template("404.html"), 404
