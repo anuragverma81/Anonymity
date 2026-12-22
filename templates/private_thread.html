@@ -80,7 +80,7 @@
     <form
         class="card mt-3"
         method="POST"
-        action="/inbox/{{ thread.id }}/send"
+        action="{{url_for('routes.send_private_message',tid=thread.id)}}"
     >
 
         <div class="card-body">
